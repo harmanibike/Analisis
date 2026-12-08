@@ -7,7 +7,7 @@ Tata uses Twelve Data's commodity aggregate symbol `XAU/USD` as the initial spot
 - `TwelveDataProvider.kt` requests `/time_series` for `XAU/USD`, maps the selected timeframe to Twelve Data intervals, parses OHLC candles, and sorts them oldest-to-newest.
 - The dashboard accepts a Twelve Data API key and keeps it in app memory only; it is not committed to the repository or persisted. The user must re-enter it after restarting the app.
 - Timeframe choices map to `1min`, `5min`, `15min`, `30min`, `1h`, `4h`, and `1day`.
-- The app requests up to 250 candles and refreshes every 60 seconds while the dashboard is active.
+- The app requests up to 250 candles and refreshes every 120 seconds (to stay below the advertised 800-request Basic daily allowance for a single continuously open session) while the dashboard is active.
 - A native Compose canvas renders the most recent 90 real OHLC candles when data is received. The illustration remains only as a fallback before the first successful response.
 - EMA/RSI/MACD/ATR analysis uses the downloaded spot candles when available, otherwise manually imported OHLC candles.
 - The displayed quote is the close of the most recently returned candle, not a separate broker bid/ask quote.
