@@ -360,7 +360,7 @@ private fun parseCandleRows(input: String): Pair<List<Candle>, String> {
     val result = mutableListOf<Candle>()
     var generatedTime = 1L
     input.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.forEachIndexed { index, line ->
-        val parts = line.split(',', ';', '\\t', ' ').filter { it.isNotBlank() }
+        val parts = line.split(',', ';', ' ').filter { it.isNotBlank() }
         val numbers = parts.map { it.toDoubleOrNull() }
         if (numbers.any { it == null }) return emptyList<Candle>() to "Format angka salah pada baris ${index + 1}."
         val values = numbers.filterNotNull()
