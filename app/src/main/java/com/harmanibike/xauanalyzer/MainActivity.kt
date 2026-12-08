@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private val Background = Color(0xFF0B0E13)
@@ -124,6 +125,14 @@ private fun AnalyzerDashboard(
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onImageSelected(uri)
     }
+    val externalQuote by produceState<ExternalQuote?>(initialValue = null) {
+        while (true) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { ExternalMarketData.fetchSpot() }.getOrNull()
+            }
+            delay(60_000)
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
@@ -168,10 +177,26 @@ private fun AnalyzerDashboard(
                     Text("GOLD / US DOLLAR", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text("XAUUSD", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
-                Text(manualPrice.ifBlank { "— — —" }, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Text(if (manualPrice.isBlank()) "Harga belum tersedia · Input manual" else "Harga input manual · Bukan feed live", color = Muted, fontSize = 12.sp)
-                Surface(color = Color(0xFF332B18), shape = RoundedCornerShape(50)) {
-                    Text("●  DATA BELUM TERHUBUNG", color = Gold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                Text(
+                    externalQuote?.let { "$" + String.format(java.util.Locale.US, "%.2f", it.price) }
+                        ?: manualPrice.ifBlank { "— — —" },
+                    color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    externalQuote?.let { quote ->
+                        "Harga spot eksternal" + if (quote.delayedMinutes > 0) " · Tertunda ${quote.delayedMinutes} menit" else " · Feed live"
+                    } ?: if (manualPrice.isBlank()) "Menunggu koneksi data eksternal…" else "Harga input manual · Feed belum tersedia",
+                    color = Muted, fontSize = 12.sp
+                )
+                Surface(color = if (externalQuote != null) Color(0xFF17372F) else Color(0xFF332B18), shape = RoundedCornerShape(50)) {
+                    Text(
+                        if (externalQuote == null) "●  BELUM TERHUBUNG" else if (externalQuote!!.isStale) "●  DATA TERAKHIR / STALE" else "●  SUMBER EKSTERNAL TERHUBUNG",
+                        color = if (externalQuote != null && !externalQuote!!.isStale) Green else Gold,
+                        fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+                externalQuote?.timestamp?.takeIf { it.isNotBlank() }?.let {
+                    Text("Waktu data (UTC): $it", color = Muted, fontSize = 10.sp)
                 }
             }
         }
