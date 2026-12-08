@@ -13,10 +13,10 @@ Tata uses Twelve Data's commodity aggregate symbol `XAU/USD` as the initial spot
 - The displayed quote is the close of the most recently returned candle, not a separate broker bid/ask quote.
 
 ## Limitations / next work
-- API key and account entitlement are required. Check the user's Twelve Data plan, symbol access, request credits, and terms before relying on the feed. Commodity documentation advertises REST updates minutely; it should not be described as tick-by-tick streaming.
+- API key and account entitlement are required. Check the user's Twelve Data plan, symbol access, request credits, and terms before relying on the feed. The current commodity listing displays Grow+ / Venture+ plan availability, so do not assume the free Basic plan includes XAU/USD commodity candles. The Basic individual plan is licensed for personal/internal use only, not for showing data to customers or public users of an app. REST commodity data is described as updating minutely; this implementation polls every 120 seconds and is not tick-by-tick streaming.
 - API response and Android network connection have not yet been verified with the user's API key.
 - GitHub Actions has not yet returned a workflow run for the latest commit, so APK compilation is not confirmed.
-- The current native chart is a first real-data rendering, not yet a full TradingView-equivalent chart: add price/time axes, crosshair, pan/zoom, candle selection, and robust stale/error states next.
+- The current native chart is a first real-data rendering, not yet a full TradingView-equivalent chart: pinch zoom and horizontal pan have been added; price/time axes, crosshair, candle selection, and robust stale/error states remain next.
 - Do not put API keys in source code, GitHub commits, screenshots, or public issue reports.
 
 ## Data source and architecture references
