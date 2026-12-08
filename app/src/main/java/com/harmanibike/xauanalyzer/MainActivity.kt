@@ -462,7 +462,7 @@ private fun MarketCandlestickChart(candles: List<Candle>, modifier: Modifier = M
             val closeY = y(candle.close)
             val bodyTop = minOf(openY, closeY)
             val bodyHeight = maxOf(abs(openY - closeY), 1.5.dp.toPx())
-            drawRect(color, androidx.compose.ui.geometry.Offset(x - bodyWidth / 2f, bodyTop), androidx.compose.ui.Size(bodyWidth, bodyHeight))
+            drawRect(color, androidx.compose.ui.geometry.Offset(x - bodyWidth / 2f, bodyTop), androidx.compose.ui.geometry.Size(bodyWidth, bodyHeight))
         }
     }
 }
