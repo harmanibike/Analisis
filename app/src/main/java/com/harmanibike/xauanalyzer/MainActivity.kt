@@ -162,7 +162,7 @@ private fun AnalyzerDashboard(
             }.onFailure { error ->
                 marketStatus = error.message ?: "Gagal mengambil data market."
             }
-            delay(60_000)
+            delay(120_000)
         }
     }
 
