@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -262,7 +264,11 @@ private fun AnalyzerDashboard(
                         Text(if (marketCandles.isNotEmpty()) "DATA SPOT" else "ILUSTRASI", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(8.dp))
-                    if (marketCandles.isNotEmpty()) MarketCandlestickChart(marketCandles, Modifier.fillMaxWidth().height(190.dp)) else DemoCandlestickChart(Modifier.fillMaxWidth().height(150.dp))
+                    if (marketCandles.isNotEmpty()) {
+                        MarketCandlestickChart(marketCandles, Modifier.fillMaxWidth().height(210.dp))
+                    } else {
+                        DemoCandlestickChart(Modifier.fillMaxWidth().height(150.dp))
+                    }
                     Text(if (marketCandles.isNotEmpty()) "Candlestick OHLC XAU/USD spot · data provider Twelve Data." else "Grafik contoh UI, bukan harga pasar. Masukkan API key untuk memuat candle asli.", color = Muted, fontSize = 10.sp)
                 }
             }
@@ -419,9 +425,22 @@ private fun Metric(label: String, value: String, color: Color) {
 
 @Composable
 private fun MarketCandlestickChart(candles: List<Candle>, modifier: Modifier = Modifier) {
-    val visible = candles.takeLast(90)
+    var zoom by remember(candles) { mutableStateOf(1f) }
+    var panBars by remember(candles) { mutableStateOf(0f) }
+    val visibleCount = (90f / zoom).toInt().coerceIn(20, maxOf(20, candles.size))
+    val endIndex = (candles.size - panBars.toInt()).coerceIn(minOf(visibleCount, candles.size), candles.size)
+    val startIndex = (endIndex - visibleCount).coerceAtLeast(0)
+    val visible = candles.subList(startIndex, endIndex)
     if (visible.isEmpty()) return
-    Canvas(modifier = modifier) {
+    Canvas(
+        modifier = modifier.pointerInput(candles.size, visibleCount) {
+            detectTransformGestures { _, pan, gestureZoom, _ ->
+                zoom = (zoom * gestureZoom).coerceIn(1f, 4.5f)
+                val barsPerPixel = visibleCount.toFloat() / size.width.coerceAtLeast(1)
+                panBars = (panBars - pan.x * barsPerPixel).coerceIn(0f, (candles.size - visibleCount).coerceAtLeast(0).toFloat())
+            }
+        }
+    ) {
         val minPrice = visible.minOf { it.low }
         val maxPrice = visible.maxOf { it.high }
         val range = (maxPrice - minPrice).takeIf { it > 0.0 } ?: 1.0
