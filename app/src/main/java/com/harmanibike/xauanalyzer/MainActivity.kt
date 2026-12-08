@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -112,7 +113,14 @@ private fun AnalyzerDashboard(
     onImageSelected: (Uri?) -> Unit,
     onClearImage: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var selectedTimeframe by remember { mutableStateOf("M15") }
+    var apiKey by remember { mutableStateOf("") }
+    var apiKeyInput by remember { mutableStateOf("") }
+    var showApiKeyDialog by remember { mutableStateOf(false) }
+    var marketCandles by remember { mutableStateOf(emptyList<Candle>()) }
+    var marketStatus by remember { mutableStateOf("Masukkan API key Twelve Data untuk mengambil candle spot.") }
+    var marketUpdatedAt by remember { mutableStateOf<Long?>(null) }
     var manualPrice by remember { mutableStateOf("") }
     var priceInput by remember { mutableStateOf("") }
     var showPriceDialog by remember { mutableStateOf(false) }
@@ -120,15 +128,38 @@ private fun AnalyzerDashboard(
     var candleInput by remember { mutableStateOf("") }
     var candleRows by remember { mutableStateOf(emptyList<Candle>()) }
     var candleMessage by remember { mutableStateOf("") }
-    val snapshot = remember(candleRows) { TechnicalAnalysis.analyze(candleRows) }
+    val analysisCandles = if (marketCandles.isNotEmpty()) marketCandles else candleRows
+    val snapshot = remember(analysisCandles) { TechnicalAnalysis.analyze(analysisCandles) }
+    val currentMarketPrice = marketCandles.lastOrNull()?.close
     val timeframes = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1")
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onImageSelected(uri)
     }
-    val externalQuote by produceState<ExternalQuote?>(initialValue = null) {
+    LaunchedEffect(apiKey, selectedTimeframe) {
+        if (apiKey.isBlank()) {
+            marketStatus = "API key belum dimasukkan."
+            return@LaunchedEffect
+        }
+        val interval = when (selectedTimeframe) {
+            "M1" -> "1min"
+            "M5" -> "5min"
+            "M15" -> "15min"
+            "M30" -> "30min"
+            "H1" -> "1h"
+            "H4" -> "4h"
+            else -> "1day"
+        }
         while (true) {
-            value = withContext(Dispatchers.IO) {
-                runCatching { ExternalMarketData.fetchSpot() }.getOrNull()
+            marketStatus = "Mengambil candle XAU/USD $selectedTimeframe…"
+            val result = withContext(Dispatchers.IO) {
+                runCatching { TwelveDataProvider.fetchCandles(apiKey, interval, 250) }
+            }
+            result.onSuccess { response ->
+                marketCandles = response.candles
+                marketUpdatedAt = response.fetchedAtMillis
+                marketStatus = "Twelve Data · ${response.symbol} · ${response.candles.size} candle diterima"
+            }.onFailure { error ->
+                marketStatus = error.message ?: "Gagal mengambil data market."
             }
             delay(60_000)
         }
@@ -171,6 +202,19 @@ private fun AnalyzerDashboard(
             }
         }
 
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("SUMBER DATA SPOT", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Button(onClick = { apiKeyInput = apiKey; showApiKeyDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background)) {
+                        Text(if (apiKey.isBlank()) "Atur API key" else "Ubah API key", fontSize = 10.sp)
+                    }
+                }
+                Text(marketStatus, color = Muted, fontSize = 10.sp)
+                marketUpdatedAt?.let { Text("Pembaruan: " + java.text.SimpleDateFormat("dd MMM yyyy HH:mm:ss 'UTC'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(it)), color = Muted, fontSize = 10.sp) }
+            }
+        }
+
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(20.dp)) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -178,25 +222,21 @@ private fun AnalyzerDashboard(
                     Text("XAUUSD", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    externalQuote?.let { "$" + String.format(java.util.Locale.US, "%.2f", it.price) }
+                    currentMarketPrice?.let { "$" + String.format(java.util.Locale.US, "%.2f", it) }
                         ?: manualPrice.ifBlank { "— — —" },
                     color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold
                 )
                 Text(
-                    externalQuote?.let { quote ->
-                        "Harga spot eksternal · waktu pembaruan belum diverifikasi" + if (quote.delayedMinutes > 0) " · Tertunda ${quote.delayedMinutes} menit" else ""
-                    } ?: if (manualPrice.isBlank()) "Menunggu koneksi data eksternal…" else "Harga input manual · Feed belum tersedia",
+                    if (currentMarketPrice != null) "XAU/USD spot · candle terakhir dari Twelve Data"
+                    else if (manualPrice.isBlank()) "Menunggu data candle spot…" else "Harga input manual · belum ada candle spot",
                     color = Muted, fontSize = 12.sp
                 )
-                Surface(color = if (externalQuote != null) Color(0xFF17372F) else Color(0xFF332B18), shape = RoundedCornerShape(50)) {
+                Surface(color = if (marketCandles.isNotEmpty()) Color(0xFF17372F) else Color(0xFF332B18), shape = RoundedCornerShape(50)) {
                     Text(
-                        if (externalQuote == null) "●  BELUM TERHUBUNG" else if (externalQuote!!.isStale) "●  DATA KEDALUWARSA / STALE" else "●  RESPONS API DITERIMA · BELUM DIVERIFIKASI",
-                        color = Gold,
+                        if (marketCandles.isNotEmpty()) "●  DATA OHLC DITERIMA" else "●  MENUNGGU DATA OHLC",
+                        color = if (marketCandles.isNotEmpty()) Green else Gold,
                         fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
-                }
-                externalQuote?.timestamp?.takeIf { it.isNotBlank() }?.let {
-                    Text("Waktu data (UTC): $it", color = Muted, fontSize = 10.sp)
                 }
             }
         }
@@ -221,8 +261,8 @@ private fun AnalyzerDashboard(
                         Text("ILUSTRASI", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(8.dp))
-                    DemoCandlestickChart(Modifier.fillMaxWidth().height(150.dp))
-                    Text("Grafik contoh UI, bukan harga pasar.", color = Muted, fontSize = 10.sp)
+                    if (marketCandles.isNotEmpty()) MarketCandlestickChart(marketCandles, Modifier.fillMaxWidth().height(190.dp)) else DemoCandlestickChart(Modifier.fillMaxWidth().height(150.dp))
+                    Text(if (marketCandles.isNotEmpty()) "Candlestick OHLC XAU/USD spot · data provider Twelve Data." else "Grafik contoh UI, bukan harga pasar. Masukkan API key untuk memuat candle asli.", color = Muted, fontSize = 10.sp)
                 }
             }
         }
@@ -256,7 +296,7 @@ private fun AnalyzerDashboard(
                 Surface(color = Color(0xFF252B35), shape = RoundedCornerShape(12.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(snapshot.bias.name, color = if (snapshot.bias == TradeBias.BUY) Green else if (snapshot.bias == TradeBias.SELL) Red else Gold, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                        Text(if (snapshot.candleCount < 200) "Butuh minimal 200 candle valid untuk sinyal tren. Saat ini: ${snapshot.candleCount}." else "Hasil indikator dihitung dari data candle yang dimasukkan.", color = Muted, fontSize = 11.sp)
+                        Text(if (snapshot.candleCount < 200) "Butuh minimal 200 candle valid untuk sinyal tren. Saat ini: ${snapshot.candleCount}." else if (marketCandles.isNotEmpty()) "Indikator dihitung dari candle spot Twelve Data." else "Hasil indikator dihitung dari data candle manual.", color = Muted, fontSize = 11.sp)
                         snapshot.notes.take(3).forEach { Text("• $it", color = Muted, fontSize = 10.sp) }
                     }
                 }
@@ -272,6 +312,28 @@ private fun AnalyzerDashboard(
             }
         }
         Text("Tata XAUUSD Analyzer • Analisis informatif, bukan jaminan hasil trading.", color = Muted, fontSize = 10.sp)
+    }
+
+    if (showApiKeyDialog) {
+        AlertDialog(
+            onDismissRequest = { showApiKeyDialog = false },
+            title = { Text("API key Twelve Data") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Buat akun di Twelve Data, lalu tempel API key. Key hanya disimpan sementara di memori aplikasi dan perlu dimasukkan lagi setelah aplikasi ditutup.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(value = apiKeyInput, onValueChange = { apiKeyInput = it.trim() }, label = { Text("API key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    apiKey = apiKeyInput.trim()
+                    marketCandles = emptyList()
+                    marketUpdatedAt = null
+                    showApiKeyDialog = false
+                }) { Text("Simpan & hubungkan") }
+            },
+            dismissButton = { Button(onClick = { showApiKeyDialog = false }) { Text("Batal") } }
+        )
     }
 
     if (showCandleDialog) {
@@ -351,6 +413,37 @@ private fun Metric(label: String, value: String, color: Color) {
     Column {
         Text(label, color = Muted, fontSize = 9.sp)
         Text(value, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun MarketCandlestickChart(candles: List<Candle>, modifier: Modifier = Modifier) {
+    val visible = candles.takeLast(90)
+    if (visible.isEmpty()) return
+    Canvas(modifier = modifier) {
+        val minPrice = visible.minOf { it.low }
+        val maxPrice = visible.maxOf { it.high }
+        val range = (maxPrice - minPrice).takeIf { it > 0.0 } ?: 1.0
+        val topPad = 8.dp.toPx()
+        val bottomPad = 8.dp.toPx()
+        val chartHeight = size.height - topPad - bottomPad
+        val step = size.width / visible.size
+        val bodyWidth = (step * 0.58f).coerceAtLeast(2.dp.toPx())
+        fun y(price: Double): Float = topPad + ((maxPrice - price) / range).toFloat() * chartHeight
+        for (i in 1..4) {
+            val gy = topPad + chartHeight * i / 5f
+            drawLine(Color(0xFF29313D), androidx.compose.ui.geometry.Offset(0f, gy), androidx.compose.ui.geometry.Offset(size.width, gy), strokeWidth = 1.dp.toPx())
+        }
+        visible.forEachIndexed { index, candle ->
+            val x = step * (index + 0.5f)
+            val color = if (candle.close >= candle.open) Green else Red
+            drawLine(color, androidx.compose.ui.geometry.Offset(x, y(candle.high)), androidx.compose.ui.geometry.Offset(x, y(candle.low)), strokeWidth = 1.2.dp.toPx())
+            val openY = y(candle.open)
+            val closeY = y(candle.close)
+            val bodyTop = minOf(openY, closeY)
+            val bodyHeight = maxOf(abs(openY - closeY), 1.5.dp.toPx())
+            drawRect(color, androidx.compose.ui.geometry.Offset(x - bodyWidth / 2f, bodyTop), androidx.compose.ui.Size(bodyWidth, bodyHeight))
+        }
     }
 }
 
