@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 private val Background = Color(0xFF0B0E13)
 private val Panel = Color(0xFF151A22)
@@ -258,7 +259,7 @@ private fun AnalyzerDashboard(
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("XAUUSD · $selectedTimeframe", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Text("ILUSTRASI", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(if (marketCandles.isNotEmpty()) "DATA SPOT" else "ILUSTRASI", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(8.dp))
                     if (marketCandles.isNotEmpty()) MarketCandlestickChart(marketCandles, Modifier.fillMaxWidth().height(190.dp)) else DemoCandlestickChart(Modifier.fillMaxWidth().height(150.dp))
