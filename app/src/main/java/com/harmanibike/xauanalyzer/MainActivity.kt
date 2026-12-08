@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -114,13 +115,18 @@ private fun AnalyzerDashboard(
     var manualPrice by remember { mutableStateOf("") }
     var priceInput by remember { mutableStateOf("") }
     var showPriceDialog by remember { mutableStateOf(false) }
+    var showCandleDialog by remember { mutableStateOf(false) }
+    var candleInput by remember { mutableStateOf("") }
+    var candleRows by remember { mutableStateOf(emptyList<Candle>()) }
+    var candleMessage by remember { mutableStateOf("") }
+    val snapshot = remember(candleRows) { TechnicalAnalysis.analyze(candleRows) }
     val timeframes = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1")
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) onImageSelected(uri)
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 18.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -197,22 +203,36 @@ private fun AnalyzerDashboard(
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("DATA CANDLE OHLC", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("${candleRows.size} candle", color = Gold, fontSize = 11.sp)
+                }
+                Text("Masukkan riwayat candle dari MT5 untuk menghitung indikator. Format per baris: Open,High,Low,Close atau Timestamp,Open,High,Low,Close.", color = Muted, fontSize = 10.sp)
+                Button(onClick = { candleInput = ""; candleMessage = ""; showCandleDialog = true }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background)) {
+                    Text("Input / Impor Candle")
+                }
+                if (candleMessage.isNotBlank()) Text(candleMessage, color = Gold, fontSize = 10.sp)
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("ANALISIS PASAR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text("MENUNGGU DATA", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(if (snapshot.candleCount >= 200) "TERHITUNG" else "DATA TERBATAS", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Metric("TREND", "WAIT", Gold)
-                    Metric("RSI", "—", Muted)
-                    Metric("MACD", "—", Muted)
-                    Metric("ATR", "—", Muted)
+                    Metric("TREND", snapshot.bias.name, if (snapshot.bias == TradeBias.BUY) Green else if (snapshot.bias == TradeBias.SELL) Red else Gold)
+                    Metric("RSI", snapshot.rsi14?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—", Muted)
+                    Metric("MACD", snapshot.macd?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—", Muted)
+                    Metric("ATR", snapshot.atr14?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—", Muted)
                 }
                 Surface(color = Color(0xFF252B35), shape = RoundedCornerShape(12.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("WAIT", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Black)
-                        Spacer(Modifier.size(12.dp))
-                        Text("Belum ada sinyal terhitung. Masukkan data candle terlebih dahulu.", color = Muted, fontSize = 11.sp)
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(snapshot.bias.name, color = if (snapshot.bias == TradeBias.BUY) Green else if (snapshot.bias == TradeBias.SELL) Red else Gold, fontSize = 18.sp, fontWeight = FontWeight.Black)
+                        Text(if (snapshot.candleCount < 200) "Butuh minimal 200 candle valid untuk sinyal tren. Saat ini: ${snapshot.candleCount}." else "Hasil indikator dihitung dari data candle yang dimasukkan.", color = Muted, fontSize = 11.sp)
+                        snapshot.notes.take(3).forEach { Text("• $it", color = Muted, fontSize = 10.sp) }
                     }
                 }
             }
@@ -227,6 +247,40 @@ private fun AnalyzerDashboard(
             }
         }
         Text("Tata XAUUSD Analyzer • Analisis informatif, bukan jaminan hasil trading.", color = Muted, fontSize = 10.sp)
+    }
+
+    if (showCandleDialog) {
+        AlertDialog(
+            onDismissRequest = { showCandleDialog = false },
+            title = { Text("Impor data candle OHLC") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tempel beberapa baris candle dari data historis. Urutan dari paling lama ke terbaru. Gunakan titik untuk desimal.", color = Muted, fontSize = 11.sp)
+                    OutlinedTextField(
+                        value = candleInput,
+                        onValueChange = { candleInput = it },
+                        label = { Text("Open,High,Low,Close") },
+                        placeholder = { Text("2650.10,2652.00,2648.50,2651.20") },
+                        minLines = 5,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val parsed = parseCandleRows(candleInput)
+                    if (parsed.first.isNotEmpty()) {
+                        candleRows = parsed.first
+                        candleMessage = "${parsed.first.size} candle berhasil dimuat."
+                        showCandleDialog = false
+                    } else {
+                        candleMessage = parsed.second
+                    }
+                }) { Text("Proses data") }
+            },
+            dismissButton = { Button(onClick = { showCandleDialog = false }) { Text("Batal") } }
+        )
     }
 
     if (showPriceDialog) {
@@ -299,4 +353,26 @@ private fun DemoCandlestickChart(modifier: Modifier = Modifier) {
             drawLine(color, androidx.compose.ui.geometry.Offset(x, yOpen), androidx.compose.ui.geometry.Offset(x, yClose), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Square)
         }
     }
+}
+
+
+private fun parseCandleRows(input: String): Pair<List<Candle>, String> {
+    val result = mutableListOf<Candle>()
+    var generatedTime = 1L
+    input.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.forEachIndexed { index, line ->
+        val parts = line.split(',', ';', '\\t', ' ').filter { it.isNotBlank() }
+        val numbers = parts.map { it.toDoubleOrNull() }
+        if (numbers.any { it == null }) return emptyList<Candle>() to "Format angka salah pada baris ${index + 1}."
+        val values = numbers.filterNotNull()
+        val candle = when (values.size) {
+            4 -> Candle(generatedTime++, values[0], values[1], values[2], values[3])
+            5 -> Candle(values[0].toLong(), values[1], values[2], values[3], values[4])
+            6 -> Candle(values[0].toLong(), values[1], values[2], values[3], values[4], values[5].toLong())
+            else -> return emptyList<Candle>() to "Baris ${index + 1}: perlu 4, 5, atau 6 kolom."
+        }
+        if (!candle.isValid()) return emptyList<Candle>() to "OHLC tidak valid pada baris ${index + 1}. Periksa High dan Low."
+        result += candle
+    }
+    if (result.isEmpty()) return emptyList<Candle>() to "Belum ada data candle yang dimasukkan."
+    return result.sortedBy { it.time } to ""
 }
