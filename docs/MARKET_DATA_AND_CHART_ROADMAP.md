@@ -1,40 +1,26 @@
-# Tata XAUUSD Analyzer — Market Data & Chart Roadmap
+# Tata XAUUSD Analyzer — Market Data & Chart
 
-## Target
-Build an Android chart experience similar to TradingView without scraping TradingView or pretending that another provider's quote is the user's MT5 broker quote.
+## Selected source
+Tata uses Twelve Data's commodity aggregate symbol `XAU/USD` as the initial spot reference. Provider documentation lists Gold Spot / US Dollar, real-time commodity pricing, REST time-series candles, and minute-level data updates. This is an independent spot reference and is not guaranteed to match any MT5 broker's XAUUSD CFD quote.
 
-## Important source distinction
-- TradingView-like chart is the presentation layer, not the source of market data.
-- XAU/USD spot from a data vendor may differ from the XAUUSD CFD quote shown by the user's MT5 broker because liquidity, spread, contract specification, and price construction can differ.
-- MT5 Android does not expose a supported public API for another Android app to read its live chart directly.
-- Do not label a feed live until its symbol, timestamp, update cadence, delay, and stale-data behavior have been validated.
+## Implemented in Android
+- `TwelveDataProvider.kt` requests `/time_series` for `XAU/USD`, maps the selected timeframe to Twelve Data intervals, parses OHLC candles, and sorts them oldest-to-newest.
+- The dashboard accepts a Twelve Data API key and keeps it in app memory only; it is not committed to the repository or persisted. The user must re-enter it after restarting the app.
+- Timeframe choices map to `1min`, `5min`, `15min`, `30min`, `1h`, `4h`, and `1day`.
+- The app requests up to 250 candles and refreshes every 60 seconds while the dashboard is active.
+- A native Compose canvas renders the most recent 90 real OHLC candles when data is received. The illustration remains only as a fallback before the first successful response.
+- EMA/RSI/MACD/ATR analysis uses the downloaded spot candles when available, otherwise manually imported OHLC candles.
+- The displayed quote is the close of the most recently returned candle, not a separate broker bid/ask quote.
 
-## Candidate data providers
-1. **Twelve Data** — candidate for XAU/USD REST candles and price streaming. Its documentation lists precious metals, time-series candles, and WebSocket price events. WebSocket availability depends on plan; its Forex API support page says redistribution via API requires a separate licensing agreement. Verify the current plan, XAU/USD entitlement, delay, and personal-use/display rights before production.
-2. **OANDA v20** — candidate if the user has an eligible OANDA account. Its API supports pricing and historical candles, but it is OANDA pricing, not the user's MT5 broker pricing. Account eligibility and API access are required.
+## Limitations / next work
+- API key and account entitlement are required. Check the user's Twelve Data plan, symbol access, request credits, and terms before relying on the feed. Commodity documentation advertises REST updates minutely; it should not be described as tick-by-tick streaming.
+- API response and Android network connection have not yet been verified with the user's API key.
+- GitHub Actions has not yet returned a workflow run for the latest commit, so APK compilation is not confirmed.
+- The current native chart is a first real-data rendering, not yet a full TradingView-equivalent chart: add price/time axes, crosshair, pan/zoom, candle selection, and robust stale/error states next.
+- Do not put API keys in source code, GitHub commits, screenshots, or public issue reports.
 
-No provider is selected as the production source yet. Do not hard-code API keys into the repository or APK. Keep credentials out of GitHub; use a secure user-provided configuration flow or a small private backend if a provider's terms require server-side access.
-
-## Recommended app architecture
-- MarketDataProvider: common interface for quote and OHLC requests.
-- TwelveDataProvider / OandaProvider: separate provider adapters, enabled only after credentials and licensing are confirmed.
-- CandleRepository: fetches historical OHLC by timeframe, stores a bounded local cache, and refreshes the active candle.
-- MarketDataStatus: source name, symbol, timestamp, declared delay, connection state, stale flag, and last error.
-- TechnicalAnalysis: consumes real OHLC candles only; never calculate signals from a single spot quote or demo candles.
-- Chart: TradingView Lightweight Charts (Apache-2.0) embedded in a local Android WebView is a candidate for interactive pan/zoom/crosshair and timeframe controls. Another option is a native Compose chart. The charting library does not provide market data.
-
-## Implementation sequence
-1. Confirm the desired feed is XAU/USD spot or the exact XAUUSD CFD feed from the user's MT5 broker.
-2. Verify provider instrument symbol, historical interval support, streaming entitlement, rate limits, delay, and license.
-3. Implement provider adapter and API-key configuration without committing secrets.
-4. Replace the illustrative candlestick preview with actual OHLC candles and visible source/timestamp.
-5. Recompute EMA/RSI/MACD/ATR from the selected timeframe's real candle history.
-6. Add robust states: connecting, connected, delayed, stale, market closed, quota exceeded, invalid key, and offline.
-7. Verify on a real Android device and confirm GitHub Actions produces an installable APK.
-
-## Current repository status
-- Existing ExternalMarketData.kt requests a spot quote from api.goldprice.dev; this endpoint and its field contract have not been independently verified. Treat it as experimental.
-- The current chart remains a demo illustration; timeframe buttons do not yet load real candles.
-- Imported/manual OHLC data can feed the existing technical-analysis engine, but external quote data is not yet connected to that engine.
-- Dashboard wording has been changed to avoid claiming that an unverified response is a confirmed live feed.
-- APK build status is not yet verified.
+## Data source and architecture references
+- Twelve Data commodity documentation: https://twelvedata.com/commodities
+- Commodity symbol and intraday coverage: https://twelvedata.com/exchanges/commodity?group=reference
+- Twelve Data time-series endpoint: https://twelvedata.com/docs#time-series
+- TechnicalAnalysis consumes OHLC only and never executes trades.
