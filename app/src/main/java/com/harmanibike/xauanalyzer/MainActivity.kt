@@ -18,11 +18,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
@@ -69,6 +71,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun AnalyzerDashboard() {
     var selectedTimeframe by remember { mutableStateOf("M15") }
+    var manualPrice by remember { mutableStateOf("") }
+    var priceInput by remember { mutableStateOf("") }
+    var showPriceDialog by remember { mutableStateOf(false) }
     val timeframes = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1")
 
     Column(
@@ -91,8 +96,8 @@ private fun AnalyzerDashboard() {
                     Text("GOLD / US DOLLAR", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Text("XAUUSD", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
-                Text("— — —", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Text("Harga belum tersedia · Hubungkan sumber data", color = Muted, fontSize = 12.sp)
+                Text(manualPrice.ifBlank { "— — —" }, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text(if (manualPrice.isBlank()) "Harga belum tersedia · Input manual" else "Harga input manual · Bukan feed live", color = Muted, fontSize = 12.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(color = Color(0xFF332B18), shape = RoundedCornerShape(50)) {
                         Text("●  DATA BELUM TERHUBUNG", color = Gold, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
@@ -155,15 +160,40 @@ private fun AnalyzerDashboard() {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(onClick = { }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background), shape = RoundedCornerShape(12.dp)) {
+            Button(onClick = { priceInput = manualPrice; showPriceDialog = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Background), shape = RoundedCornerShape(12.dp)) {
                 Text("Input Harga", fontWeight = FontWeight.Bold)
             }
-            Button(onClick = { }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White), shape = RoundedCornerShape(12.dp)) {
-                Text("Analisis Chart")
+            Button(onClick = { priceInput = manualPrice; showPriceDialog = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Panel, contentColor = Color.White), shape = RoundedCornerShape(12.dp)) {
+                Text("Ubah Harga")
             }
         }
         Spacer(Modifier.height(2.dp))
         Text("Tata XAUUSD Analyzer  •  Analisis informatif, bukan jaminan hasil trading.", color = Muted, fontSize = 10.sp)
+    }
+    if (showPriceDialog) {
+        AlertDialog(
+            onDismissRequest = { showPriceDialog = false },
+            title = { Text("Input harga XAUUSD") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Masukkan harga dari chart MT5. Nilai ini hanya input manual, bukan koneksi live.", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = priceInput,
+                        onValueChange = { priceInput = it },
+                        label = { Text("Contoh: 2650.50") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val parsed = priceInput.trim().replace(',', '.').toDoubleOrNull()
+                    if (parsed != null && parsed > 0.0) manualPrice = String.format(java.util.Locale.US, "%.2f", parsed)
+                    showPriceDialog = false
+                }) { Text("Simpan") }
+            },
+            dismissButton = { Button(onClick = { showPriceDialog = false }) { Text("Batal") } }
+        )
     }
 }
 
