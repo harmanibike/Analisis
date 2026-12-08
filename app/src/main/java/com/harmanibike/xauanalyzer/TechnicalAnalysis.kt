@@ -54,7 +54,7 @@ object TechnicalAnalysis {
 
         val notes = mutableListOf<String>()
         val enoughForTrend = closes.size >= 200
-        val bias = if (!enoughForTrend || rsi == null || macdValue == null || macdSignal == null) {
+        val bias = if (!enoughForTrend || ema20 == null || ema50 == null || ema200 == null || rsi == null || macdValue == null || macdSignal == null) {
             notes += "Butuh minimal 200 candle valid untuk konfirmasi tren EMA."
             notes += "Sinyal ditahan sampai data indikator mencukupi."
             TradeBias.WAIT
