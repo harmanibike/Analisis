@@ -184,14 +184,14 @@ private fun AnalyzerDashboard(
                 )
                 Text(
                     externalQuote?.let { quote ->
-                        "Harga spot eksternal" + if (quote.delayedMinutes > 0) " · Tertunda ${quote.delayedMinutes} menit" else " · Feed live"
+                        "Harga spot eksternal · waktu pembaruan belum diverifikasi" + if (quote.delayedMinutes > 0) " · Tertunda ${quote.delayedMinutes} menit" else ""
                     } ?: if (manualPrice.isBlank()) "Menunggu koneksi data eksternal…" else "Harga input manual · Feed belum tersedia",
                     color = Muted, fontSize = 12.sp
                 )
                 Surface(color = if (externalQuote != null) Color(0xFF17372F) else Color(0xFF332B18), shape = RoundedCornerShape(50)) {
                     Text(
-                        if (externalQuote == null) "●  BELUM TERHUBUNG" else if (externalQuote!!.isStale) "●  DATA TERAKHIR / STALE" else "●  SUMBER EKSTERNAL TERHUBUNG",
-                        color = if (externalQuote != null && !externalQuote!!.isStale) Green else Gold,
+                        if (externalQuote == null) "●  BELUM TERHUBUNG" else if (externalQuote!!.isStale) "●  DATA KEDALUWARSA / STALE" else "●  RESPONS API DITERIMA · BELUM DIVERIFIKASI",
+                        color = Gold,
                         fontSize = 10.sp, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
